@@ -1,0 +1,16 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+packages/
+*.nupkg
+*.snupkg
+[Tt]emp/
+[Ll]ogs/
+*.log
+*.tmp
+publish/
+.env

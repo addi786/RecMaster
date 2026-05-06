@@ -1,0 +1,85 @@
+<Window x:Class="RecMaster.UI.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings" Height="340" Width="420"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource BgBrush}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Settings" FontSize="16" FontWeight="SemiBold"/>
+
+        <!-- System Audio -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Capture System Audio" VerticalAlignment="Center"/>
+            <CheckBox Grid.Column="1" IsChecked="{Binding CaptureSystemAudio}" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- Microphone -->
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Capture Microphone" VerticalAlignment="Center"/>
+            <CheckBox Grid.Column="1" IsChecked="{Binding CaptureMicrophone}" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- Microphone device -->
+        <Grid Grid.Row="6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Microphone Device" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding Microphones}"
+                      SelectedItem="{Binding SelectedMicrophone}"
+                      DisplayMemberPath="Name"
+                      IsEnabled="{Binding CaptureMicrophone}"/>
+        </Grid>
+
+        <!-- Hotkeys -->
+        <Grid Grid.Row="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180"/>
+                <ColumnDefinition Width="60"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="60"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Hotkeys (Start / Stop)" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+            <TextBox Grid.Column="1" Text="{Binding StartHotkey}"
+                     Background="{StaticResource SurfaceBrush}"
+                     Foreground="{StaticResource TextBrush}"
+                     BorderBrush="{StaticResource BorderBrush}"
+                     Padding="6,4" TextAlignment="Center"/>
+            <TextBox Grid.Column="3" Text="{Binding StopHotkey}"
+                     Background="{StaticResource SurfaceBrush}"
+                     Foreground="{StaticResource TextBrush}"
+                     BorderBrush="{StaticResource BorderBrush}"
+                     Padding="6,4" TextAlignment="Center"/>
+        </Grid>
+
+        <!-- Save button -->
+        <Button Grid.Row="10" Content="Save" Style="{StaticResource RecordButton}"
+                HorizontalAlignment="Right" Width="100"
+                Command="{Binding SaveCommand}"/>
+    </Grid>
+</Window>

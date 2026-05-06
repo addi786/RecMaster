@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit",
+      "Write",
+      "Bash",
+      "PowerShell",
+      "Read",
+      "Glob",
+      "Grep"
+    ],
+    "defaultMode": "acceptEdits"
+  }
+}
