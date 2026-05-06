@@ -15,9 +15,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- FFmpeg bindings + native DLLs (win-x64) -->
+    <!-- FFmpeg bindings (native DLLs are in Assets/native, copied to output) -->
     <PackageReference Include="FFmpeg.AutoGen" Version="6.0.0" />
-    <PackageReference Include="FFmpeg.AutoGen.Binaries" Version="6.0.0.1" />
     <!-- DirectX / DXGI screen capture -->
     <PackageReference Include="SharpDX" Version="4.2.0" />
     <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" />

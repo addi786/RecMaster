@@ -20,6 +20,8 @@ public sealed unsafe class FFmpegEncoder : IDisposable
     private SwsContext* _swsCtx;
     private SwrContext* _swrCtx;
     private int _width, _height, _fps;
+    private int _audioInputSampleRate = 48000;
+    private bool _audioInputIsFloat = true;
     private long _videoFrameIndex;
     private long _audioSampleIndex;
     private bool _disposed;
@@ -28,11 +30,14 @@ public sealed unsafe class FFmpegEncoder : IDisposable
         ffmpeg.RootPath = path;
 
     public void Initialize(string outputPath, int width, int height, int fps,
-        int videoBitrate, VideoQuality quality)
+        int videoBitrate, VideoQuality quality,
+        int audioInputSampleRate = 48000, bool audioInputIsFloat = true)
     {
         _width = width;
         _height = height;
         _fps = fps;
+        _audioInputSampleRate = audioInputSampleRate;
+        _audioInputIsFloat = audioInputIsFloat;
 
         AVFormatContext* fmtCtx = null;
         ffmpeg.avformat_alloc_output_context2(&fmtCtx, null, null, outputPath).ThrowOnError();
@@ -44,7 +49,8 @@ public sealed unsafe class FFmpegEncoder : IDisposable
         if ((_fmtCtx->oformat->flags & ffmpeg.AVFMT_NOFILE) == 0)
             ffmpeg.avio_open(&_fmtCtx->pb, outputPath, ffmpeg.AVIO_FLAG_WRITE).ThrowOnError();
 
-        var opts = CreateFastStartOpts();
+        AVDictionary* opts = null;
+        ffmpeg.av_dict_set(&opts, "movflags", "faststart", 0);
         ffmpeg.avformat_write_header(_fmtCtx, &opts).ThrowOnError();
     }
 
@@ -98,8 +104,12 @@ public sealed unsafe class FFmpegEncoder : IDisposable
         _audioStream = ffmpeg.avformat_new_stream(_fmtCtx, codec);
         _audioCtx = ffmpeg.avcodec_alloc_context3(codec);
 
+        // Use new channel layout API (FFmpeg 5.1+)
+        AVChannelLayout stereoLayout;
+        ffmpeg.av_channel_layout_default(&stereoLayout, 2);
+
         _audioCtx->sample_rate = 44100;
-        _audioCtx->ch_layout = ffmpeg.AV_CHANNEL_LAYOUT_STEREO;
+        _audioCtx->ch_layout = stereoLayout;
         _audioCtx->sample_fmt = AVSampleFormat.AV_SAMPLE_FMT_FLTP;
         _audioCtx->bit_rate = 192_000;
         _audioCtx->time_base = new AVRational { num = 1, den = 44100 };
@@ -113,15 +123,22 @@ public sealed unsafe class FFmpegEncoder : IDisposable
 
         _audioFrame = ffmpeg.av_frame_alloc();
         _audioFrame->format = (int)AVSampleFormat.AV_SAMPLE_FMT_FLTP;
-        _audioFrame->ch_layout = ffmpeg.AV_CHANNEL_LAYOUT_STEREO;
+        _audioFrame->ch_layout = stereoLayout;
         _audioFrame->nb_samples = _audioCtx->frame_size > 0 ? _audioCtx->frame_size : 1024;
         _audioFrame->sample_rate = 44100;
         ffmpeg.av_frame_get_buffer(_audioFrame, 0).ThrowOnError();
 
+        AVChannelLayout inLayout;
+        ffmpeg.av_channel_layout_default(&inLayout, 2);
+
+        var inputFmt = _audioInputIsFloat
+            ? AVSampleFormat.AV_SAMPLE_FMT_FLT   // WasapiLoopbackCapture → IEEE Float 32-bit interleaved
+            : AVSampleFormat.AV_SAMPLE_FMT_S16;   // fallback for int16 mic capture
+
         SwrContext* swr = null;
         ffmpeg.swr_alloc_set_opts2(&swr,
-            &_audioCtx->ch_layout, AVSampleFormat.AV_SAMPLE_FMT_FLTP, 44100,
-            &_audioCtx->ch_layout, AVSampleFormat.AV_SAMPLE_FMT_S16, 44100,
+            &stereoLayout, AVSampleFormat.AV_SAMPLE_FMT_FLTP, 44100,
+            &inLayout,     inputFmt,               _audioInputSampleRate,
             0, null).ThrowOnError();
         ffmpeg.swr_init(swr).ThrowOnError();
         _swrCtx = swr;
@@ -129,32 +146,35 @@ public sealed unsafe class FFmpegEncoder : IDisposable
 
     public void EncodeVideoFrame(byte[] bgraData)
     {
-        fixed (byte* ptr = bgraData)
+        fixed (byte* src = bgraData)
         {
-            byte*[] srcData = { ptr, null, null, null };
+            // sws_scale takes byte*[] and int[] in FFmpeg.AutoGen 6.x
+            byte*[] srcSlice = { src, null, null, null };
             int[] srcStride = { _width * 4, 0, 0, 0 };
-            fixed (byte** sd = srcData)
-            fixed (int* ss = srcStride)
-                ffmpeg.sws_scale(_swsCtx, sd, ss, 0, _height,
-                    _videoFrame->data, _videoFrame->linesize);
+            ffmpeg.sws_scale(_swsCtx, srcSlice, srcStride, 0, _height,
+                _videoFrame->data, _videoFrame->linesize);
         }
-
         _videoFrame->pts = _videoFrameIndex++;
         SendFrame(_videoCtx, _videoStream, _videoFrame);
     }
 
-    public void EncodeAudioSamples(byte[] pcmS16, int byteCount)
+    public void EncodeAudioSamples(byte[] pcmData, int byteCount)
     {
-        int sampleCount = byteCount / 4; // stereo 16-bit = 4 bytes/sample
-        fixed (byte* ptr = pcmS16)
+        // float32 stereo = 8 bytes/frame; int16 stereo = 4 bytes/frame
+        int bytesPerFrame = _audioInputIsFloat ? 8 : 4;
+        int sampleCount = byteCount / bytesPerFrame;
+        var pcmS16 = pcmData; // keep variable name for the fixed block below
+        fixed (byte* src = pcmS16)
         {
-            byte*[] inData = { ptr, null, null, null };
-            fixed (byte** id = inData)
+            byte*[] inData = { src, null, null, null };
+            // swr_convert takes byte** — use fixed on the frame data array
+            var outDataArr = _audioFrame->data.ToArray();
+            fixed (byte** outPtr = outDataArr)
+            fixed (byte** inPtr = inData)
                 ffmpeg.swr_convert(_swrCtx,
-                    _audioFrame->data, _audioFrame->nb_samples,
-                    id, sampleCount);
+                    outPtr, _audioFrame->nb_samples,
+                    inPtr, sampleCount);
         }
-
         _audioFrame->pts = _audioSampleIndex;
         _audioSampleIndex += _audioFrame->nb_samples;
         SendFrame(_audioCtx, _audioStream, _audioFrame);
@@ -177,19 +197,11 @@ public sealed unsafe class FFmpegEncoder : IDisposable
         finally { ffmpeg.av_packet_free(&pkt); }
     }
 
-    public void Finalize()
+    public void FinalizeOutput()
     {
-        // Flush encoders
         SendFrame(_videoCtx, _videoStream, null);
         SendFrame(_audioCtx, _audioStream, null);
         ffmpeg.av_write_trailer(_fmtCtx);
-    }
-
-    private AVDictionary* CreateFastStartOpts()
-    {
-        AVDictionary* opts = null;
-        ffmpeg.av_dict_set(&opts, "movflags", "faststart", 0);
-        return opts;
     }
 
     public void Dispose()
@@ -219,7 +231,7 @@ internal static class FFmpegExtensions
         if (result < 0)
         {
             var buf = new byte[1024];
-            unsafe { fixed (byte* b = buf) FFmpeg.AutoGen.ffmpeg.av_strerror(result, b, (ulong)buf.Length); }
+            unsafe { fixed (byte* b = buf) ffmpeg.av_strerror(result, b, (ulong)buf.Length); }
             throw new InvalidOperationException(
                 $"FFmpeg error {result}: {System.Text.Encoding.UTF8.GetString(buf).TrimEnd('\0')}");
         }

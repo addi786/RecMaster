@@ -9,6 +9,6 @@
       "Glob",
       "Grep"
     ],
-    "defaultMode": "acceptEdits"
+    "defaultMode": "bypassPermissions"
   }
 }

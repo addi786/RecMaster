@@ -1,10 +1,11 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Timers;
-using System.Windows;
 using System.Windows.Forms;
 using RecMaster.Core;
 using RecMaster.Models;
+using RecMaster.Services;
+using WpfApp = System.Windows.Application;
 using Timer = System.Timers.Timer;
 
 namespace RecMaster.UI.ViewModels;
@@ -37,7 +38,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleRecordingCommand = new RelayCommand(ToggleRecording);
         OpenSettingsCommand = new RelayCommand(OpenSettings);
         BrowseOutputFolderCommand = new RelayCommand(BrowseOutputFolder);
-        MinimizeToTrayCommand = new RelayCommand(() => Application.Current.MainWindow!.Hide());
+        MinimizeToTrayCommand = new RelayCommand(() => WpfApp.Current.MainWindow!.Hide());
 
         App.RecordingService.RecordingFailed += OnRecordingFailed;
 
@@ -101,6 +102,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string RecordButtonLabel => App.RecordingService.IsRecording ? "Stop (F10)" : "Record (F9)";
+    public bool IsRecording => App.RecordingService.IsRecording;
 
     // --- Commands ---
 
@@ -135,12 +137,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         }
         OnPropertyChanged(nameof(RecordButtonLabel));
+        OnPropertyChanged(nameof(IsRecording));
     }
 
     private void OnTimerTick(object? sender, ElapsedEventArgs e)
     {
         var elapsed = DateTime.Now - _recordingStart;
-        Application.Current.Dispatcher.Invoke(() =>
+        WpfApp.Current.Dispatcher.Invoke(() =>
             ElapsedTime = elapsed.ToString(@"hh\:mm\:ss"));
     }
 
@@ -164,12 +167,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnRecordingFailed(Exception ex)
     {
-        Application.Current.Dispatcher.Invoke(() =>
+        WpfApp.Current.Dispatcher.Invoke(() =>
         {
             _elapsedTimer.Stop();
             StatusMessage = $"Recording failed: {ex.Message}";
             ElapsedTime = "";
             OnPropertyChanged(nameof(RecordButtonLabel));
+            OnPropertyChanged(nameof(IsRecording));
         });
     }
 

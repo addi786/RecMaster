@@ -14,7 +14,8 @@ public sealed class AudioCaptureService : IDisposable
     private readonly object _lock = new();
     private bool _disposed;
 
-    public WaveFormat WaveFormat { get; } = new WaveFormat(44100, 16, 2);
+    // Reflects actual device format after Start(); IEEE Float 32-bit ~48 kHz for loopback
+    public WaveFormat CaptureFormat { get; private set; } = new WaveFormat(48000, 32, 2);
 
     public event Action<byte[], int>? AudioDataAvailable;
 
@@ -32,6 +33,7 @@ public sealed class AudioCaptureService : IDisposable
         if (captureSystem)
         {
             _loopback = new WasapiLoopbackCapture();
+            CaptureFormat = _loopback.WaveFormat; // IEEE Float 32-bit, actual device sample rate
             _loopback.DataAvailable += OnLoopbackData;
             _loopback.StartRecording();
         }
@@ -44,6 +46,7 @@ public sealed class AudioCaptureService : IDisposable
                 : enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
 
             _mic = new WasapiCapture(device);
+            if (!captureSystem) CaptureFormat = _mic.WaveFormat;
             _mic.DataAvailable += OnMicData;
             _mic.StartRecording();
         }

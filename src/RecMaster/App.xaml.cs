@@ -1,9 +1,10 @@
+using System.IO;
 using System.Windows;
 using RecMaster.Services;
 
 namespace RecMaster;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     public static RecordingService RecordingService { get; } = new();
 
@@ -13,8 +14,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        // Point FFmpeg.AutoGen at native DLLs shipped by FFmpeg.AutoGen.Binaries
-        var ffmpegPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes", "win-x64", "native");
+        // Native DLLs are in Assets/native, copied to output by the csproj
+        var ffmpegPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "native");
         Core.FFmpegEncoder.SetFFmpegPath(ffmpegPath);
 
         _tray = new TrayService();

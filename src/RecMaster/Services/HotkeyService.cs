@@ -12,10 +12,12 @@ public static class HotkeyService
         Unregister();
 
         if (Enum.TryParse<Key>(settings.StartHotkey, out var startKey))
-            HotkeyManager.Current.AddOrReplace("RecStart", startKey, ModifierKeys.None, OnStart);
+            try { HotkeyManager.Current.AddOrReplace("RecStart", startKey, ModifierKeys.None, OnStart); }
+            catch { /* key already claimed by another app; user can remap in Settings */ }
 
         if (Enum.TryParse<Key>(settings.StopHotkey, out var stopKey))
-            HotkeyManager.Current.AddOrReplace("RecStop", stopKey, ModifierKeys.None, OnStop);
+            try { HotkeyManager.Current.AddOrReplace("RecStop", stopKey, ModifierKeys.None, OnStop); }
+            catch { /* key already claimed by another app */ }
     }
 
     public static void Unregister()

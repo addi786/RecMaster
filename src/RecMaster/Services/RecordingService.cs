@@ -1,3 +1,5 @@
+using System.IO;
+using NAudio.Wave;
 using RecMaster.Core;
 using RecMaster.Models;
 
@@ -28,15 +30,21 @@ public sealed class RecordingService : IDisposable
         _screen.Initialize(settings.MonitorIndex);
 
         _audio = new AudioCaptureService();
+        // Start audio first so CaptureFormat reflects the real device format (IEEE Float ~48 kHz)
+        _audio.Start(settings.CaptureSystemAudio, settings.CaptureMicrophone, settings.MicrophoneDeviceId);
+
+        var fmt = _audio.CaptureFormat;
+        bool isFloat = fmt.Encoding == NAudio.Wave.WaveFormatEncoding.IeeeFloat;
 
         var outputPath = BuildOutputPath(settings);
         _encoder = new FFmpegEncoder();
         _encoder.Initialize(outputPath,
             _screen.Width, _screen.Height,
-            settings.Fps, settings.VideoBitrate, settings.Quality);
+            settings.Fps, settings.VideoBitrate, settings.Quality,
+            fmt.SampleRate, isFloat);
 
+        // Subscribe after encoder is ready so no callbacks arrive before initialization
         _audio.AudioDataAvailable += OnAudioData;
-        _audio.Start(settings.CaptureSystemAudio, settings.CaptureMicrophone, settings.MicrophoneDeviceId);
 
         _cts = new CancellationTokenSource();
         _captureTask = Task.Run(() => CaptureLoop(_screen, _encoder, settings.Fps, _cts.Token));
@@ -51,7 +59,7 @@ public sealed class RecordingService : IDisposable
         _audio?.Stop();
         _captureTask?.Wait(5000);
 
-        try { _encoder?.Finalize(); } catch { /* best effort */ }
+        try { _encoder?.FinalizeOutput(); } catch { /* best effort */ }
 
         Cleanup();
     }
